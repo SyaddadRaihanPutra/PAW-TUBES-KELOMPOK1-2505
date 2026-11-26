@@ -60,7 +60,8 @@ class StockTest extends TestCase
                 'description' => 'Foto uji',
                 'sell_price' => 125000,
                 'min_stock' => 2,
-            ], ['photo' => UploadedFile::fake()->image('produk.jpg', 200, 200)])
+                'photo' => UploadedFile::fake()->image('produk.jpg', 200, 200),
+            ])
             ->assertRedirect(route('products.index'));
 
         $product = Product::where('name', 'Produk dengan foto')->firstOrFail();

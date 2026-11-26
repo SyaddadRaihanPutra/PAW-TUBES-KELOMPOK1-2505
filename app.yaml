@@ -1,0 +1,6 @@
+kind: wasmer.io/App.v0
+name: paw-tubes-kelompok1-2505
+owner: syaddad_edu
+package: .
+app_id: da_neGIvtaUJkGv
+deployment_command: php artisan migrate --force

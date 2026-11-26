@@ -305,6 +305,7 @@
         }
     });
 
+    @can('view-stock')
     /* Pratinjau perhitungan restock. */
     document.addEventListener('input', function (e) {
         const el = e.target;
@@ -328,6 +329,7 @@
         const rp = v => 'Rp ' + Math.round(v).toLocaleString('id-ID');
         out.innerHTML = 'Total pembelian: <strong>' + rp(qty * price) + '</strong> · Stok baru: <strong>' + (stock + qty) + '</strong> · HPP rata-rata baru: <strong>' + rp(hpp) + '</strong>';
     });
+    @endcan
 
     window.openFormModal = function (url, options) {
         options = options || {};

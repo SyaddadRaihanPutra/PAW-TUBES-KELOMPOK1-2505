@@ -13,6 +13,7 @@ use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Artisan;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -98,4 +99,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/settings/start', [SettingController::class, 'start'])->name('settings.start');
         Route::post('/settings/lock', [SettingController::class, 'toggleLock'])->name('settings.lock');
     });
+});
+
+Route::get('/setup-migrate-db', function () {
+    Artisan::call('migrate', ['--force' => true]);
+    return 'Migrasi selesai: ' . Artisan::output();
 });
