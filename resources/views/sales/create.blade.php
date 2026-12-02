@@ -16,14 +16,6 @@
             <div class="col-lg-8">
                 <div class="card h-100">
                     <div class="card-header"><h3 class="card-title">Produk dijual</h3></div>
-                    <div class="card-body border-bottom">
-                        <input type="search" id="product-search" class="form-control" placeholder="Cari produk untuk ditambahkan (ketik nama)..." list="product-list" autocomplete="off">
-                        <datalist id="product-list">
-                            @foreach ($products as $p)<option value="{{ $p->name }}">{{ $p->category->name }} · stok {{ $p->stock }} · {{ rupiah($p->sell_price) }}</option>@endforeach
-                        </datalist>
-                        <div class="form-hint">Pilih dari daftar, atau tambahkan baris lalu pilih produk. Hanya produk yang masih ada stoknya yang tampil.</div>
-                        @error('items')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
-                    </div>
                     <div class="table-responsive">
                         <table class="table card-table table-vcenter" id="items-table">
                             <thead><tr><th style="min-width: 220px">Produk</th><th class="text-end">Harga</th><th style="width: 110px">Jumlah</th><th class="text-end">Subtotal</th><th class="w-1"></th></tr></thead>
@@ -31,8 +23,8 @@
                             @foreach ($oldItems as $i => $item)
                                 <tr class="item-row">
                                     <td>
-                                        <select name="items[{{ $i }}][product_id]" class="form-select item-product @error("items.$i.product_id") is-invalid @enderror">
-                                            <option value="">— Pilih produk —</option>
+                                        <select name="items[{{ $i }}][product_id]" class="form-select item-product @error("items.$i.product_id") is-invalid @enderror" data-placeholder="— Pilih produk —">
+                                            <option value=""></option>
                                             @foreach ($products as $p)<option value="{{ $p->id }}" @selected(($item['product_id'] ?? '') == $p->id)>{{ $p->name }} (stok {{ $p->stock }})</option>@endforeach
                                         </select>
                                         @error("items.$i.product_id")<div class="invalid-feedback">{{ $message }}</div>@enderror
@@ -49,7 +41,10 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="card-footer"><button type="button" class="btn" id="add-row"><x-icon name="plus" /> Tambah baris</button></div>
+                    <div class="card-footer">
+                        <button type="button" class="btn" id="add-row"><x-icon name="plus" /> Tambah baris</button>
+                        @error('items')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
+                    </div>
                 </div>
             </div>
             <div class="col-lg-4">
@@ -91,16 +86,71 @@
 </form>
 <script>
 (function () {
+    const $ = window.jQuery;
     const products = @json($productData);
-    const byId = Object.fromEntries(products.map(p => [p.id, p]));
+    const byId = Object.fromEntries(products.map(p => [String(p.id), p]));
     const tbody = document.querySelector('#items-table tbody');
+    const $tbody = $(tbody);
+    const $modal = $('#form-modal');
+    // Fragmen ini bisa tampil di modal (AJAX) atau halaman biasa (tanpa JavaScript modal).
+    const dropdownParent = $modal.length && $modal.has(tbody).length ? $modal : $(document.body);
     const rp = v => 'Rp ' + Math.round(v).toLocaleString('id-ID');
+
+    // Simpan salinan baris kosong SEBELUM Select2 dipasang.
     const template = tbody.querySelector('.item-row').cloneNode(true);
+    template.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    template.querySelectorAll('.invalid-feedback').forEach(el => el.remove());
+    template.querySelector('.item-product').value = '';
+
+    /* ---------------- Select2 ---------------- */
+    function formatProduct(opt) {
+        if (!opt.id) return opt.text;
+        const p = byId[String(opt.id)];
+        if (!p) return opt.text;
+        return $('<div class="select2-product-option"></div>')
+            .append($('<span></span>').text(p.name).append($('<br>')).append($('<small></small>').text(p.category)))
+            .append($('<small class="text-end"></small>').text('stok ' + p.stock).append($('<br>')).append(document.createTextNode(rp(p.price))));
+    }
+    function formatSelection(opt) {
+        const p = byId[String(opt.id)];
+        return p ? p.name + ' (stok ' + p.stock + ')' : opt.text;
+    }
+    // Cari berdasarkan nama atau kategori produk.
+    function matcher(params, data) {
+        const term = (params.term || '').trim().toLowerCase();
+        if (!term) return data;
+        const p = byId[String(data.id)];
+        const haystack = ((p ? p.name + ' ' + p.category : data.text) || '').toLowerCase();
+        return term.split(/\s+/).every(t => haystack.includes(t)) ? data : null;
+    }
+    function initSelect2(select, extra) {
+        $(select).select2(Object.assign({
+            theme: 'bootstrap-5',
+            language: 'id',
+            width: '100%',
+            dropdownParent: dropdownParent,
+            placeholder: select.dataset.placeholder || '— Pilih produk —',
+            allowClear: true,
+            templateResult: formatProduct,
+            templateSelection: formatSelection,
+            matcher: matcher,
+        }, extra || {}));
+    }
+
+    /* ------------- Hitung & susun baris ------------- */
+    function rowSelects() { return [...tbody.querySelectorAll('select.item-product')]; }
 
     function reindex() {
         tbody.querySelectorAll('.item-row').forEach((row, i) => {
             row.querySelector('.item-product').name = `items[${i}][product_id]`;
             row.querySelector('.item-qty').name = `items[${i}][quantity]`;
+        });
+    }
+    // Produk yang sudah dipilih di baris lain tidak bisa dipilih lagi.
+    function syncDisabled() {
+        const chosen = rowSelects().map(s => s.value).filter(Boolean);
+        rowSelects().forEach(sel => {
+            [...sel.options].forEach(o => { if (o.value) o.disabled = o.value !== sel.value && chosen.includes(o.value); });
         });
     }
     function recalc() {
@@ -123,37 +173,53 @@
         });
         document.getElementById('grand-total').textContent = rp(total);
     }
+    function refresh() { syncDisabled(); recalc(); }
+
     function addRow(productId) {
         const row = template.cloneNode(true);
-        row.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
-        row.querySelectorAll('.invalid-feedback').forEach(el => el.remove());
-        row.querySelector('.item-product').value = productId || '';
         row.querySelector('.item-qty').value = 1;
         tbody.appendChild(row);
-        reindex(); recalc();
+        const sel = row.querySelector('.item-product');
+        sel.value = productId ? String(productId) : '';
+        initSelect2(sel);
+        reindex(); refresh();
+        if (!productId) $(sel).select2('open');
         return row;
     }
+
+    rowSelects().forEach(sel => initSelect2(sel));
+
     document.getElementById('add-row').addEventListener('click', () => addRow());
     tbody.addEventListener('click', e => {
-        if (e.target.closest('.remove-row')) {
-            if (tbody.querySelectorAll('.item-row').length > 1) e.target.closest('.item-row').remove();
-            else { tbody.querySelector('.item-product').value = ''; }
-            reindex(); recalc();
+        if (!e.target.closest('.remove-row')) return;
+        const row = e.target.closest('.item-row');
+        if (tbody.querySelectorAll('.item-row').length > 1) {
+            $(row.querySelector('.item-product')).select2('destroy');
+            row.remove();
+        } else {
+            $(row.querySelector('.item-product')).val(null).trigger('change');
+            row.querySelector('.item-qty').value = 1;
         }
+        reindex(); refresh();
     });
     tbody.addEventListener('input', recalc);
-    tbody.addEventListener('change', recalc);
-    document.getElementById('product-search').addEventListener('change', function () {
-        const p = products.find(x => x.name === this.value);
-        if (!p) return;
-        const existing = [...tbody.querySelectorAll('.item-product')].find(s => s.value == p.id);
-        if (existing) { const q = existing.closest('tr').querySelector('.item-qty'); q.value = (parseInt(q.value) || 0) + 1; }
-        else {
-            const empty = [...tbody.querySelectorAll('.item-product')].find(s => !s.value);
-            if (empty) empty.value = p.id; else addRow(p.id);
+    // Select2 memicu event "change" lewat jQuery, jadi didengarkan dengan jQuery.
+    $tbody.on('change', '.item-product', function () {
+        this.classList.remove('is-invalid');
+        refresh();
+        if (this.value) {
+            const qty = this.closest('tr').querySelector('.item-qty');
+            qty.focus(); qty.select();
         }
-        this.value = ''; recalc();
     });
-    recalc();
+
+    // Bersihkan Select2 saat modal ditutup agar dropdown tidak tertinggal.
+    $modal.one('hide.bs.modal', function () {
+        $(tbody).find('select.item-product').each(function () {
+            if ($(this).data('select2')) $(this).select2('destroy');
+        });
+    });
+
+    refresh();
 })();
 </script>

@@ -11,13 +11,33 @@
     <link href="{{ asset('vendor/tabler/tabler-vendors.min.css') }}" rel="stylesheet">
     <link href="{{ asset('vendor/toastr/toastr.min.css') }}" rel="stylesheet">
     <link href="{{ asset('vendor/toastr/toastr-teal.css') }}" rel="stylesheet">
+    <link href="{{ asset('vendor/select2/select2.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('vendor/select2/select2-bootstrap-5-theme.min.css') }}" rel="stylesheet">
     @include('partials.toastr')
+    <script src="{{ asset('vendor/select2/select2.min.js') }}"></script>
+    <script src="{{ asset('vendor/select2/i18n/id.js') }}"></script>
     <style>
         .navbar-brand-text { font-weight: 700; letter-spacing: .02em; }
         .navbar-brand-text small { display: block; font-weight: 400; font-size: .7rem; opacity: .65; }
         .table td, .table th { vertical-align: middle; }
         .money { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .filter-bar .form-control, .filter-bar .form-select { min-width: 140px; }
+        :root { color-scheme: light; }
+        /* Konfirmasi di dalam modal formulir (menggantikan modal bertumpuk) */
+        .inline-confirm { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+            padding: 1rem; border-radius: inherit; background: rgba(var(--tblr-body-bg-rgb, 248, 250, 252), .8); backdrop-filter: blur(3px); }
+        .inline-confirm-box { position: relative; width: 100%; max-width: 22rem; overflow: hidden; background: var(--tblr-bg-surface, #fff);
+            border: 1px solid var(--tblr-border-color); border-radius: var(--tblr-border-radius-lg, 8px); box-shadow: var(--tblr-box-shadow-lg, 0 1rem 3rem rgba(0,0,0,.175)); }
+        @media print {
+            html, body { background: #fff !important; color: #000; }
+            .page, .page-wrapper, .page-body, .card { background: #fff !important; }
+            * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+        /* Select2 di dalam modal Bootstrap */
+        .select2-container--open { z-index: 1065; }
+        .select2-container--bootstrap-5 .select2-dropdown .select2-results__options { max-height: 260px; }
+        .select2-product-option { display: flex; justify-content: space-between; gap: .75rem; }
+        .select2-product-option small { color: var(--tblr-secondary); white-space: nowrap; }
     </style>
     @stack('styles')
 </head>
@@ -26,6 +46,21 @@
 
 {{-- Skrip tema Tabler: memaksa light + primary teal sesuai atribut <html> --}}
 <script src="{{ asset('vendor/tabler/tabler-theme.min.js') }}"></script>
+<script>
+    /* Kunci tema terang. Skrip tema Tabler ikut berpindah ke dark saat
+       prefers-color-scheme berubah (mis. ketika dialog cetak/Save as PDF dibuka
+       pada perangkat yang memakai mode gelap). */
+    (function () {
+        var root = document.documentElement;
+        function forceLight() {
+            if (root.getAttribute('data-bs-theme') !== 'light') root.setAttribute('data-bs-theme', 'light');
+        }
+        try { localStorage.setItem('tabler-theme', 'light'); } catch (e) {}
+        forceLight();
+        new MutationObserver(forceLight).observe(root, { attributes: true, attributeFilter: ['data-bs-theme'] });
+        window.addEventListener('beforeprint', forceLight);
+    })();
+</script>
 
 <div class="page">
     <header class="navbar navbar-expand-md navbar-light d-print-none">
@@ -131,11 +166,55 @@
         if (!(form instanceof HTMLFormElement)) return;
         if (form.dataset.confirm && form.dataset.confirmed !== '1') {
             e.preventDefault();
+            // Form di dalam modal yang sedang terbuka: konfirmasi ditampilkan di dalam
+            // modal itu sendiri agar tidak menumpuk dua modal sekaligus.
+            const host = form.closest('.modal.show .modal-content');
+            if (host) { showInlineConfirm(host, form); return; }
             pendingForm = form;
             document.getElementById('confirm-message').textContent = form.dataset.confirm;
             confirmModal.show();
         }
     });
+
+    function showInlineConfirm(host, form) {
+        const prev = host.querySelector('.inline-confirm');
+        if (prev) prev.remove();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'inline-confirm';
+        overlay.setAttribute('role', 'alertdialog');
+        overlay.setAttribute('aria-modal', 'true');
+        const box = document.createElement('div');
+        box.className = 'inline-confirm-box';
+        box.innerHTML = confirmEl.querySelector('.modal-content').innerHTML;
+        box.querySelectorAll('[id]').forEach(function (el) { el.removeAttribute('id'); });
+        box.querySelectorAll('[data-bs-dismiss]').forEach(function (el) {
+            el.removeAttribute('data-bs-dismiss');
+            el.dataset.inlineCancel = '1';
+        });
+        box.querySelector('.text-secondary').textContent = form.dataset.confirm;
+        overlay.appendChild(box);
+        host.appendChild(overlay);
+
+        const okBtn = box.querySelector('.btn-danger');
+        const cancelBtn = box.querySelector('[data-inline-cancel]');
+        function close() { overlay.remove(); }
+
+        cancelBtn.addEventListener('click', function () {
+            close();
+            const submit = form.querySelector('[type="submit"]');
+            if (submit) submit.focus();
+        });
+        okBtn.addEventListener('click', function () {
+            close();
+            form.dataset.confirmed = '1';
+            if (form.requestSubmit) form.requestSubmit(); else form.submit();
+        });
+        overlay.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancelBtn.click(); }
+        });
+        okBtn.focus();
+    }
 
     document.getElementById('confirm-ok').addEventListener('click', function () {
         if (!pendingForm) return;
@@ -187,7 +266,12 @@
                 return;
             }
             inputs.forEach(function (input) { input.classList.add('is-invalid'); });
-            const target = inputs[inputs.length - 1];
+            let target = inputs[inputs.length - 1];
+            // Dropdown Select2: pesan ditaruh setelah kotak Select2 agar tampil di bawahnya.
+            if (target.classList.contains('select2-hidden-accessible') && target.nextElementSibling
+                && target.nextElementSibling.classList.contains('select2-container')) {
+                target = target.nextElementSibling;
+            }
             const feedback = document.createElement('div');
             feedback.className = 'invalid-feedback d-block';
             feedback.dataset.serverError = '1';
