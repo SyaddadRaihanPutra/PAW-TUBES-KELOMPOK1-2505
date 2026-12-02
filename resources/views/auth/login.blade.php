@@ -43,15 +43,6 @@
                 </form>
             </div>
         </div>
-        @if (app()->environment('local'))
-            <div class="card mt-3">
-                <div class="card-header"><h3 class="card-title">Akun demo</h3></div>
-                <div class="card-body small text-secondary">
-                    Password: <code>password</code><br>
-                    admin@batikbimi.test &middot; keuangan@batikbimi.test<br>gudang@batikbimi.test &middot; marketing@batikbimi.test
-                </div>
-            </div>
-        @endif
     </div>
 </div>
 <script src="{{ asset('vendor/tabler/tabler.min.js') }}"></script>
