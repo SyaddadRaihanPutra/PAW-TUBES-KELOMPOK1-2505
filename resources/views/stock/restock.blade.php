@@ -10,17 +10,17 @@
         <div class="row g-3">
             <div class="col-md-6">
                 <label class="form-label required" for="quantity-{{ $product->id }}">Jumlah restock</label>
-                <input id="quantity-{{ $product->id }}" name="quantity" type="number" min="1" value="{{ old('quantity') }}" class="form-control @error('quantity') is-invalid @enderror" data-restock-quantity autofocus>
+                <input required id="quantity-{{ $product->id }}" name="quantity" type="number" min="1" value="{{ old('quantity') }}" class="form-control @error('quantity') is-invalid @enderror" data-restock-quantity autofocus>
                 @error('quantity')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
             <div class="col-md-6">
                 <label class="form-label required" for="unit_price-{{ $product->id }}">Harga beli per unit (Rp)</label>
-                <input id="unit_price-{{ $product->id }}" name="unit_price" type="number" min="1" step="1" value="{{ old('unit_price', (int) $product->cost_price ?: '') }}" class="form-control @error('unit_price') is-invalid @enderror" data-restock-price>
+                <input required id="unit_price-{{ $product->id }}" name="unit_price" type="number" min="1" step="1" value="{{ old('unit_price', (int) $product->cost_price ?: '') }}" class="form-control @error('unit_price') is-invalid @enderror" data-restock-price>
                 @error('unit_price')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
             <div class="col-md-6">
                 <label class="form-label required" for="date-{{ $product->id }}">Tanggal</label>
-                <input id="date-{{ $product->id }}" name="date" type="date" max="{{ today()->toDateString() }}" value="{{ old('date', today()->toDateString()) }}" class="form-control @error('date') is-invalid @enderror">
+                <input required id="date-{{ $product->id }}" name="date" type="date" max="{{ today()->toDateString() }}" value="{{ old('date', today()->toDateString()) }}" class="form-control @error('date') is-invalid @enderror">
                 @error('date')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
             <div class="col-md-6">
