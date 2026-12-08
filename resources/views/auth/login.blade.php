@@ -31,8 +31,11 @@
                     </div>
                     <div class="mb-2">
                         <label class="form-label" for="password">Password</label>
-                        <input type="password" id="password" name="password" class="form-control @error('password') is-invalid @enderror" placeholder="Password">
-                        @error('password')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="input-group input-group-flat">
+                            <input type="password" id="password" name="password" class="form-control @error('password') is-invalid @enderror" placeholder="Password">
+                            <span class="input-group-text"><button type="button" class="btn btn-sm btn-link text-secondary p-0" id="toggle-password" aria-label="Tampilkan password" aria-pressed="false">Tampilkan</button></span>
+                        </div>
+                        @error('password')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
                     <div class="mb-2">
                         <label class="form-check"><input type="checkbox" name="remember" class="form-check-input"><span class="form-check-label">Ingat saya</span></label>
@@ -47,5 +50,27 @@
 </div>
 <script src="{{ asset('vendor/tabler/tabler.min.js') }}"></script>
 <script src="{{ asset('vendor/tabler/tabler-theme.min.js') }}"></script>
+<script>
+(function () {
+    var pwd = document.getElementById('password');
+    var btn = document.getElementById('toggle-password');
+    btn.addEventListener('click', function () {
+        var show = pwd.type === 'password';
+        pwd.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'Sembunyikan' : 'Tampilkan';
+        btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        pwd.focus();
+    });
+    // Cegah klik ganda saat masuk.
+    var form = pwd.closest('form');
+    form.addEventListener('submit', function () {
+        var submit = form.querySelector('button[type="submit"]');
+        setTimeout(function () { submit.disabled = true; submit.textContent = 'Memproses...'; }, 0);
+    });
+    window.addEventListener('pageshow', function (e) {
+        if (e.persisted) { var s = form.querySelector('button[type="submit"]'); s.disabled = false; s.textContent = 'Masuk'; }
+    });
+})();
+</script>
 </body>
 </html>

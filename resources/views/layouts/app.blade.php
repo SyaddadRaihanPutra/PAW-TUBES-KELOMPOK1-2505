@@ -28,6 +28,10 @@
             padding: 1rem; border-radius: inherit; background: rgba(var(--tblr-body-bg-rgb, 248, 250, 252), .8); backdrop-filter: blur(3px); }
         .inline-confirm-box { position: relative; width: 100%; max-width: 22rem; overflow: hidden; background: var(--tblr-bg-surface, #fff);
             border: 1px solid var(--tblr-border-color); border-radius: var(--tblr-border-radius-lg, 8px); box-shadow: var(--tblr-box-shadow-lg, 0 1rem 3rem rgba(0,0,0,.175)); }
+        /* ---- Kemudahan penggunaan ---- */
+        .kbd-hint { font-size: .75rem; color: var(--tblr-secondary); }
+        .kbd-hint kbd { padding: .05rem .35rem; font-size: .7rem; }
+        .stock-warn { font-size: .75rem; }
         @media print {
             html, body { background: #fff !important; color: #000; }
             .page, .page-wrapper, .page-body, .card { background: #fff !important; }
@@ -451,6 +455,36 @@
 
     modalEl.addEventListener('hidden.bs.modal', function () {
         content.innerHTML = '';
+    });
+
+    /* ------------------------------------------------------------------ *
+     * Kemudahan penggunaan
+     * ------------------------------------------------------------------ */
+
+    // Cegah klik ganda: tombol kirim dinonaktifkan saat formulir biasa (non-modal) dikirim.
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement) || e.defaultPrevented) return;
+        if (form.classList.contains('modal-form') || (form.getAttribute('method') || 'get').toLowerCase() === 'get') return;
+        form.querySelectorAll('button[type="submit"], button:not([type])').forEach(function (btn) {
+            if (btn.disabled) return;
+            btn.dataset.loading = '1';
+            btn.dataset.original = btn.innerHTML;
+            // Ditunda satu tick agar nilai tombol (name/value) tetap ikut terkirim.
+            setTimeout(function () {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Memproses...';
+            }, 0);
+        });
+    });
+    // Pulihkan tombol bila pengguna kembali ke halaman ini lewat tombol Back peramban.
+    window.addEventListener('pageshow', function (e) {
+        if (!e.persisted) return;
+        document.querySelectorAll('button[data-loading="1"]').forEach(function (btn) {
+            btn.disabled = false;
+            btn.innerHTML = btn.dataset.original;
+            delete btn.dataset.loading;
+        });
     });
 })();
 </script>

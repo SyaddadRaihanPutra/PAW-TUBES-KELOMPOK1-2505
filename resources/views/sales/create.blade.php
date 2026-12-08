@@ -33,6 +33,7 @@
                                     <td>
                                         <input type="number" min="1" name="items[{{ $i }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" class="form-control item-qty @error("items.$i.quantity") is-invalid @enderror">
                                         @error("items.$i.quantity")<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                        <div class="stock-warn text-danger d-none"></div>
                                     </td>
                                     <td class="money item-subtotal">-</td>
                                     <td><button type="button" class="btn btn-icon btn-ghost-danger remove-row" title="Hapus baris"><x-icon name="x" /></button></td>
@@ -81,7 +82,8 @@
     </div>
     <div class="modal-footer">
         <button type="button" class="btn btn-link" data-bs-dismiss="modal">Batal</button>
-        <button type="submit" class="btn btn-primary ms-auto" @disabled(! $booksStarted)><x-icon name="check" /> Simpan transaksi</button>
+        <div class="kbd-hint ms-auto d-none d-md-block"><span id="item-count">0</span> produk dipilih &middot; <kbd>Enter</kbd> di kolom jumlah menambah baris &middot; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> menyimpan</div>
+        <button type="submit" class="btn btn-primary ms-md-0 ms-auto" @disabled(! $booksStarted)><x-icon name="check" /> Simpan transaksi</button>
     </div>
 </form>
 <script>
@@ -154,24 +156,34 @@
         });
     }
     function recalc() {
-        let total = 0;
+        let total = 0, count = 0;
         tbody.querySelectorAll('.item-row').forEach(row => {
             const p = byId[row.querySelector('.item-product').value];
             const qtyInput = row.querySelector('.item-qty');
             const qty = parseInt(qtyInput.value) || 0;
+            const warn = row.querySelector('.stock-warn');
             if (p) {
+                count++;
                 qtyInput.max = p.stock;
                 const sub = p.price * qty;
                 total += sub;
                 row.querySelector('.item-price').textContent = rp(p.price);
                 row.querySelector('.item-subtotal').textContent = rp(sub);
                 row.querySelector('.item-subtotal').classList.toggle('text-danger', qty > p.stock);
+                if (warn) {
+                    // Peringatan langsung bila jumlah melebihi stok yang tersedia.
+                    warn.textContent = qty > p.stock ? 'Melebihi stok (tersedia ' + p.stock + ')' : '';
+                    warn.classList.toggle('d-none', !(qty > p.stock));
+                }
             } else {
                 row.querySelector('.item-price').textContent = '-';
                 row.querySelector('.item-subtotal').textContent = '-';
+                if (warn) { warn.textContent = ''; warn.classList.add('d-none'); }
             }
         });
         document.getElementById('grand-total').textContent = rp(total);
+        const countEl = document.getElementById('item-count');
+        if (countEl) countEl.textContent = count;
     }
     function refresh() { syncDisabled(); recalc(); }
 
@@ -203,6 +215,26 @@
         reindex(); refresh();
     });
     tbody.addEventListener('input', recalc);
+    // Enter di kolom jumlah menambah baris (bukan menyimpan transaksi); Ctrl+Enter menyimpan.
+    document.getElementById('sale-form').addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON') return;
+        if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            const form = document.getElementById('sale-form');
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+            return;
+        }
+        if (e.target.matches('.item-qty')) {
+            e.preventDefault();
+            const rows = tbody.querySelectorAll('.item-row');
+            const last = rows[rows.length - 1];
+            const sel = last.querySelector('.item-product');
+            // Bila baris terakhir sudah berisi produk, tambah baris baru; bila belum, fokus ke pemilihan produk.
+            if (sel.value) addRow(); else $(sel).select2('open');
+        } else if (e.target.matches('input:not([type="submit"]):not([type="radio"])')) {
+            e.preventDefault(); // cegah penyimpanan tak sengaja dari kolom tanggal
+        }
+    });
     // Select2 memicu event "change" lewat jQuery, jadi didengarkan dengan jQuery.
     $tbody.on('change', '.item-product', function () {
         this.classList.remove('is-invalid');
